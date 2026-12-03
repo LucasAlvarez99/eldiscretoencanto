@@ -1,6 +1,7 @@
 -- Ejecutar una sola vez en Supabase (SQL Editor) para que el panel guarde los cambios.
 
--- Una fila (id = 'main') con toda la carta, los ajustes y los eventos.
+-- Una fila (id = 'main') con la carta, los ajustes, los textos y los eventos.
+-- Cada comentario o sugerencia es una fila aparte (id = 'fb_...').
 create table if not exists public.site_data (
   id         text primary key,
   data       jsonb not null,

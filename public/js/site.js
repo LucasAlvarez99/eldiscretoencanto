@@ -8,7 +8,8 @@
   const parse = (s) => new Date(s + 'T00:00:00');
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
-  let data = { settings: {}, categories: [], items: [], events: [] };
+  let data = { settings: {}, categories: [], items: [], events: [], texts: {}, config: { blocks: {} } };
+  let T = {};
 
   fetch('/api/public')
     .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
@@ -17,12 +18,21 @@
 
   function init() {
     const s = data.settings;
-    document.title = `${s.name} · Café en Villa Lugano`;
+    T = data.texts || {};
+    document.querySelectorAll('[data-t]').forEach((el) => {
+      const v = T[el.dataset.t];
+      if (v === undefined) return;
+      el.textContent = v;
+      el.hidden = !v;
+    });
+    const blocks = (data.config && data.config.blocks) || {};
+    document.querySelectorAll('[data-block]').forEach((el) => { if (blocks[el.dataset.block] === false) el.hidden = true; });
+    document.title = [s.name, T.pageTitle].filter(Boolean).join(' · ');
     if (s.tagline) $('#tagline').textContent = s.tagline;
 
     const maps = s.mapsUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.address || '')}`;
     ['#navMaps', '#heroMaps', '#mapsBtn'].forEach((id) => { $(id).href = maps; });
-    $('#waBtn').href = `https://wa.me/${s.whatsapp}?text=${encodeURIComponent('¡Hola! Quería hacer una consulta.')}`;
+    $('#waBtn').href = `https://wa.me/${s.whatsapp}?text=${encodeURIComponent(T.waMessage || '')}`;
     $('#igBtn').href = `https://instagram.com/${s.instagram}`;
     $('#footIg').href = `https://instagram.com/${s.instagram}`;
     $('#footIg').textContent = `@${s.instagram}`;
@@ -34,10 +44,13 @@
     renderTicker();
     renderCarta();
     renderCalendar();
+    if (blocks.feedback !== false) initFeedback();
+    // El contenido cambia el alto de la página: si se llegó con #ancla, se vuelve a ubicar.
+    if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
   }
 
   function renderTicker() {
-    const words = ['Café molido en el momento', 'Pedí en el mostrador', 'Disfrutá en las mesas', 'Secretos fuera de carta los fines de semana', `@${data.settings.instagram}`];
+    const words = [...String(T.ticker || '').split('\n').map((w) => w.trim()).filter(Boolean), `@${data.settings.instagram}`];
     const one = words.map((w) => `<span>${esc(w)}</span><span>✦</span>`).join('');
     $('#ticker').innerHTML = one + one + one + one;
   }
@@ -68,7 +81,7 @@
     const rows = items.map((i) => {
       const off = i.available === false;
       const prices = off
-        ? '<span class="price price--off">Agotado</span>'
+        ? `<span class="price price--off">${esc(T.soldOut)}</span>`
         : `<span class="price">${fmt(i.price)}</span>${two ? `<span class="price">${i.priceAlt == null ? '' : fmt(i.priceAlt)}</span>` : ''}`;
       return `<div class="row${off ? ' row--off' : ''}">
         <div class="row__name">${esc(i.name)}${i.description ? `<small>${esc(i.description)}</small>` : ''}</div>${prices}</div>`;
@@ -118,12 +131,12 @@
   function seatsHtml(e) {
     if (e.capacity == null) return '';
     const left = Math.max(0, e.capacity - (e.reserved || 0));
-    if (left === 0) return '<p class="ev__seats ev__seats--out">Entradas agotadas</p>';
+    if (left === 0) return `<p class="ev__seats ev__seats--out">${esc(T.eventsSoldOut)}</p>`;
     const d = parse(e.date).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
     const msg = `¡Hola! Quiero reservar para "${e.title}" (${d}${e.time ? ' ' + e.time + ' hs' : ''}).`;
     const wa = `https://wa.me/${data.settings.whatsapp}?text=${encodeURIComponent(msg)}`;
     return `<p class="ev__seats">${left === 1 ? 'Queda 1 lugar' : `Quedan ${left} lugares`} · cupos limitados</p>
-      <a class="btn btn--small ev__book" href="${wa}" target="_blank" rel="noopener">Reservar mi lugar</a>`;
+      <a class="btn btn--small ev__book" href="${wa}" target="_blank" rel="noopener">${esc(T.eventsBook)}</a>`;
   }
 
   function renderEvents() {
@@ -133,7 +146,7 @@
       title = cap(parse(selected).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }));
     } else {
       list = data.events.filter((e) => e.date >= ymd(today));
-      title = 'Próximos eventos';
+      title = T.eventsUpcoming;
     }
     $('#eventsTitle').textContent = title;
     $('#eventsList').innerHTML = list.length
@@ -149,6 +162,72 @@
             </div>
           </article>`;
         }).join('')
-      : '<p class="empty">Todavía no hay eventos cargados. Seguinos en Instagram para enterarte primero.</p>';
+      : `<p class="empty">${esc(T.eventsEmpty)}</p>`;
+  }
+
+  // ---------- Comentarios y sugerencias ----------
+  let comments = [];
+  let hasMore = false;
+
+  function commentHtml(c) {
+    const when = new Date(c.createdAt).toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' });
+    return `<article class="com">
+      <p class="com__msg">${esc(c.message)}</p>
+      <p class="com__by"><strong>${esc(c.name)}</strong><time datetime="${esc(c.createdAt)}">${esc(when)}</time></p>
+    </article>`;
+  }
+  function renderComments() {
+    $('#fbList').innerHTML = comments.length ? comments.map(commentHtml).join('') : `<p class="com__empty">${esc(T.fbEmpty)}</p>`;
+    $('#fbMore').hidden = !hasMore;
+  }
+  async function loadComments() {
+    $('#fbMore').disabled = true;
+    try {
+      const r = await fetch(`/api/comments?offset=${comments.length}`);
+      if (!r.ok) throw new Error(r.status);
+      const j = await r.json();
+      comments = comments.concat(j.comments.filter((c) => !comments.some((x) => x.id === c.id)));
+      hasMore = j.hasMore;
+      renderComments();
+    } catch {
+      if (!comments.length) $('#fbList').innerHTML = '<p class="com__empty">No pudimos cargar los comentarios.</p>';
+    } finally { $('#fbMore').disabled = false; }
+  }
+
+  function initFeedback() {
+    const form = $('#fbForm');
+    const type = () => form.elements.type.value;
+    const status = (msg, isError) => { $('#fbStatus').textContent = msg; $('#fbStatus').classList.toggle('is-error', !!isError); };
+    const count = () => { $('#fbCount').textContent = `${form.elements.message.value.length} / 500`; };
+    function paint() {
+      const sug = type() === 'suggestion';
+      $('#fbHelp').textContent = (sug ? T.fbSuggestionHelp : T.fbCommentHelp) || '';
+      $('#fbContactField').hidden = !sug;
+      $('#fbMsgLabel').textContent = sug ? T.fbSuggestionLabel : T.fbCommentLabel;
+      $('#fbSend').textContent = sug ? T.fbSendSuggestion : T.fbSendComment;
+    }
+    form.addEventListener('change', (e) => { if (e.target.name === 'type') { paint(); status(''); } });
+    form.addEventListener('input', count);
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(form));
+      if (body.type === 'comment' && body.name.trim().length < 2) { status('Decinos tu nombre.', true); return form.elements.name.focus(); }
+      if (body.message.trim().length < 3) { status('Escribí un mensaje un poco más largo.', true); return form.elements.message.focus(); }
+      $('#fbSend').disabled = true; status('Enviando…');
+      try {
+        const r = await fetch('/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || 'No pudimos enviar tu mensaje.');
+        form.elements.message.value = ''; form.elements.contact.value = ''; count();
+        if (body.type === 'suggestion') status(T.fbOkSuggestion);
+        else if (j.comment) { comments.unshift(j.comment); renderComments(); status(T.fbOkComment); }
+        else status(T.fbOkPending);
+      } catch (err) {
+        status(err instanceof TypeError ? 'Sin conexión. Probá de nuevo.' : err.message, true);
+      } finally { $('#fbSend').disabled = false; }
+    });
+    $('#fbMore').onclick = loadComments;
+    paint();
+    loadComments();
   }
 })();

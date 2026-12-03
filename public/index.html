@@ -25,10 +25,11 @@
       <span class="mark nav__word" style="--src:url(/assets/wordmark-h.png);aspect-ratio:1250/109" aria-hidden="true"></span>
     </a>
     <nav class="nav__links">
-      <a href="#carta">Carta</a>
-      <a href="#eventos">Eventos</a>
-      <a href="#visitanos">Visitanos</a>
-      <a class="btn btn--small" id="navMaps" href="#visitanos" target="_blank" rel="noopener">Cómo llegar</a>
+      <a href="#carta" data-block="carta" data-t="navCarta">Carta</a>
+      <a href="#eventos" data-block="events" data-t="navEventos">Eventos</a>
+      <a href="#opiniones" data-block="feedback" data-t="navComentarios">Opiniones</a>
+      <a href="#visitanos" data-block="visit" data-t="navVisitanos">Visitanos</a>
+      <a class="btn btn--small" id="navMaps" data-t="navMaps" href="#visitanos" target="_blank" rel="noopener">Cómo llegar</a>
     </nav>
   </header>
 
@@ -40,34 +41,36 @@
         <p class="hero__addr" id="heroAddr">Av. Piedrabuena 4978, CABA</p>
         <p class="hero__line" id="tagline">Es una excusa para quedarte un rato más.</p>
         <div class="hero__cta">
-          <a class="btn" id="heroMaps" href="#visitanos" target="_blank" rel="noopener">Cómo llegar</a>
-          <a class="btn btn--ghost" href="#carta">Ver la carta</a>
+          <a class="btn" id="heroMaps" data-t="heroMaps" href="#visitanos" target="_blank" rel="noopener">Cómo llegar</a>
+          <a class="btn btn--ghost" href="#carta" data-block="carta" data-t="heroCarta">Ver la carta</a>
         </div>
       </div>
       <div class="hero__art">
         <img class="hero__photo" src="/assets/taza.png" alt="Un vaso de El Discreto Encanto sobre la mesa, con el mostrador de fondo" width="455" height="700">
         <div class="stamp" role="note">
-          <span>Pedí en el mostrador</span>
-          <span>Disfrutá en las mesas</span>
+          <span data-t="stamp1">Pedí en el mostrador</span>
+          <span data-t="stamp2">Disfrutá en las mesas</span>
         </div>
       </div>
     </section>
 
     <!-- CARTA -->
-    <section class="section section--carta" id="carta">
+    <section class="section section--carta" id="carta" data-block="carta">
       <div class="section__head">
-        <p class="eyebrow">Esto no es una carta</p>
+        <p class="eyebrow" data-t="cartaEyebrow">Esto no es una carta</p>
+        <h2 data-t="cartaTitle" hidden></h2>
       </div>
       <div id="carta-list" class="carta"></div>
     </section>
 
     <!-- SECRETOS / EVENTOS -->
-    <section class="section section--night" id="eventos">
+    <section class="section section--night" id="eventos" data-block="events">
       <div class="night__top">
         <span class="mark night__detective" style="--src:url(/assets/detective.png);aspect-ratio:460/1158" aria-hidden="true"></span>
         <div class="section__head">
-          <p class="eyebrow">Los fines de semana</p>
-          <h2>Secretos<br>fuera de carta</h2>
+          <p class="eyebrow" data-t="eventsEyebrow">Los fines de semana</p>
+          <h2 class="multiline" data-t="eventsHeading">Secretos
+fuera de carta</h2>
         </div>
       </div>
       <div class="events">
@@ -80,21 +83,55 @@
     </section>
 
     <!-- VISITANOS -->
-    <section class="section" id="visitanos">
+    <section class="section" id="visitanos" data-block="visit">
       <div class="visit">
         <figure class="visit__fig">
           <img src="/assets/frente.png" alt="Frente del local, con el cartel de la D sobre la vereda" loading="lazy" width="392" height="716">
         </figure>
         <div class="visit__text">
-          <p class="eyebrow">Es una excusa para quedarte un rato más</p>
-          <h2>Visitanos</h2>
+          <p class="eyebrow" data-t="visitEyebrow">Es una excusa para quedarte un rato más</p>
+          <h2 data-t="visitHeading">Visitanos</h2>
           <p class="visit__addr" id="address">Av. Piedrabuena 4978, CABA</p>
           <p class="visit__hours" id="hours" hidden></p>
           <div class="hero__cta">
-            <a class="btn" id="mapsBtn" href="#" target="_blank" rel="noopener">Cómo llegar</a>
-            <a class="btn btn--ghost" id="waBtn" href="#" target="_blank" rel="noopener">WhatsApp</a>
-            <a class="btn btn--ghost" id="igBtn" href="#" target="_blank" rel="noopener">Instagram</a>
+            <a class="btn" id="mapsBtn" data-t="visitMaps" href="#" target="_blank" rel="noopener">Cómo llegar</a>
+            <a class="btn btn--ghost" id="waBtn" data-t="visitWa" href="#" target="_blank" rel="noopener">WhatsApp</a>
+            <a class="btn btn--ghost" id="igBtn" data-t="visitIg" href="#" target="_blank" rel="noopener">Instagram</a>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- COMENTARIOS Y SUGERENCIAS -->
+    <section class="section section--fb" id="opiniones" data-block="feedback">
+      <div class="section__head">
+        <p class="eyebrow" data-t="fbEyebrow">El caso queda abierto</p>
+        <h2 data-t="fbHeading">Dejanos tu pista</h2>
+        <p class="section__sub multiline" data-t="fbIntro">Contanos cómo la pasaste o qué te gustaría encontrar la próxima vez.</p>
+      </div>
+      <div class="fb">
+        <form class="fb__form" id="fbForm" novalidate>
+          <fieldset class="fb__types">
+            <legend class="sr">Qué querés dejar</legend>
+            <label><input type="radio" name="type" value="comment" checked><span data-t="fbTabComment">Comentario</span></label>
+            <label><input type="radio" name="type" value="suggestion"><span data-t="fbTabSuggestion">Sugerencia</span></label>
+          </fieldset>
+          <p class="fb__help" id="fbHelp"></p>
+          <label class="fb__field"><span data-t="fbName">Tu nombre</span>
+            <input name="name" maxlength="40" autocomplete="given-name"></label>
+          <label class="fb__field" id="fbContactField" hidden><span data-t="fbContact">Teléfono o Instagram (opcional)</span>
+            <input name="contact" maxlength="80"></label>
+          <label class="fb__field"><span id="fbMsgLabel">Tu comentario</span>
+            <textarea name="message" rows="5" maxlength="500"></textarea>
+            <small class="fb__count" id="fbCount">0 / 500</small></label>
+          <div class="fb__trap" aria-hidden="true"><label>No completar <input name="website" tabindex="-1" autocomplete="off"></label></div>
+          <button class="btn" type="submit" id="fbSend">Publicar comentario</button>
+          <p class="fb__status" id="fbStatus" role="status"></p>
+        </form>
+        <div class="fb__feed">
+          <h3 data-t="fbFeedTitle">Lo que dicen en las mesas</h3>
+          <div id="fbList"></div>
+          <button class="btn btn--ghost btn--small" id="fbMore" data-t="fbMore" type="button" hidden>Ver más comentarios</button>
         </div>
       </div>
     </section>
