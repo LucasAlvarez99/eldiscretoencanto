@@ -15,7 +15,15 @@
     t.textContent = msg; t.hidden = false; t.classList.toggle('is-error', isError);
     clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, isError ? 4200 : 2200);
   }
-  async function api(path, method = 'GET', body) {
+  // Los cambios se mandan de a uno: así dos guardados seguidos no se pisan.
+  let queue = Promise.resolve();
+  function api(path, method = 'GET', body) {
+    if (method === 'GET') return request(path, method, body);
+    const run = queue.then(() => request(path, method, body));
+    queue = run.catch(() => {});
+    return run;
+  }
+  async function request(path, method, body) {
     const r = await fetch('/api' + path, {
       method, credentials: 'same-origin',
       headers: body ? { 'Content-Type': 'application/json' } : {},
@@ -38,6 +46,7 @@
     $('#pwBanner').hidden = !me.defaultPassword;
     $('#persistBanner').hidden = !!me.persistent;
     await reload();
+    await Promise.all([loadFeedback(), loadTexts()]).catch((e) => toast(e.message, true));
     ig = await api('/admin/instagram-status').catch(() => ig);
     renderSettings();
   }
@@ -68,26 +77,63 @@
   $('#tabs').onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return;
     document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('is-active', x === b));
-    ['menu', 'events', 'settings'].forEach((t) => { $('#tab-' + t).hidden = t !== b.dataset.tab; });
+    ['menu', 'events', 'comments', 'suggestions', 'texts', 'settings'].forEach((t) => { $('#tab-' + t).hidden = t !== b.dataset.tab; });
+    if (b.dataset.tab === 'comments' || b.dataset.tab === 'suggestions') loadFeedback().catch((err) => toast(err.message, true));
   };
 
   // ---------- Carta ----------
+  const groupOf = (c) => c.group || 'Carta';
+  const sortedCats = () => [...db.categories].sort((a, b) => a.order - b.order);
+  // Secciones agrupadas tal como se ven en el sitio.
+  function grouped() {
+    const out = [];
+    sortedCats().forEach((c) => {
+      let g = out.find((x) => x.name === groupOf(c));
+      if (!g) { g = { name: groupOf(c), raw: c.group, cats: [] }; out.push(g); }
+      g.cats.push(c);
+    });
+    return out;
+  }
+  const arrows = (act, i, n, what) => `<span class="arrows">
+    <button type="button" data-act="${act}" data-dir="-1" ${i === 0 ? 'disabled' : ''} title="Subir ${what}" aria-label="Subir ${what}">▲</button>
+    <button type="button" data-act="${act}" data-dir="1" ${i === n - 1 ? 'disabled' : ''} title="Bajar ${what}" aria-label="Bajar ${what}">▼</button></span>`;
+  function swap(list, i, dir) {
+    const j = i + Number(dir);
+    if (i < 0 || j < 0 || j >= list.length) return false;
+    [list[i], list[j]] = [list[j], list[i]];
+    return true;
+  }
+
   function renderMenu() {
-    const cats = [...db.categories].sort((a, b) => a.order - b.order);
-    $('#groups').innerHTML = [...new Set(cats.map((c) => c.group).filter(Boolean))].map((g) => `<option value="${esc(g)}">`).join('');
-    $('#menuAdmin').innerHTML = cats.map((c) => {
+    const open = [...document.querySelectorAll('#menuAdmin details[open]')].map((d) => d.closest('[data-cat]').dataset.cat);
+    const groups = grouped();
+    const cats = groups.flatMap((g) => g.cats);
+    $('#groups').innerHTML = groups.map((g) => `<option value="${esc(g.name)}">`).join('');
+    $('#groupsAdmin').hidden = !groups.length;
+    $('#groupsAdmin').innerHTML = `<h3>Grupos (títulos grandes)</h3>${groups.map((g, n) => `
+      <div class="grouprow" data-group="${esc(g.raw)}">
+        ${arrows('movegroup', n, groups.length, 'grupo')}
+        <input value="${esc(g.name)}" maxlength="40" aria-label="Nombre del grupo">
+        <small>${g.cats.length === 1 ? '1 sección' : `${g.cats.length} secciones`}</small>
+      </div>`).join('')}`;
+
+    $('#menuAdmin').innerHTML = groups.map((g) => g.cats.map((c, n) => {
       const items = db.items.filter((i) => i.categoryId === c.id);
       const alt = !!c.altLabel;
-      return `<div class="card cat" data-cat="${c.id}">
+      const state = c.hidden ? 'Oculta' : items.length ? '' : 'Sin productos: todavía no se ve';
+      return `<div class="card cat${c.hidden ? ' is-hidden' : ''}" data-cat="${c.id}">
         <div class="cat__head">
-          <span class="cat__group">${esc(c.group || '')}</span>
+          ${arrows('movecat', n, g.cats.length, 'sección')}
+          <span class="cat__group">${esc(g.name)}</span>
           <input data-catfield="name" value="${esc(c.name)}" maxlength="60" aria-label="Nombre de la sección">
-          <button class="link" data-act="delcat">Borrar sección</button>
+          ${state ? `<span class="tagstate">${state}</span>` : ''}
+          <label class="sw"><input type="checkbox" data-catfield="visible" ${c.hidden ? '' : 'checked'}> Visible</label>
+          <button type="button" class="link" data-act="delcat">Borrar sección</button>
         </div>
-        <details class="cat__opts">
-          <summary>Opciones de la sección (grupo, columnas caliente/frío, aclaración)</summary>
+        <details class="cat__opts" ${open.includes(c.id) ? 'open' : ''}>
+          <summary>Opciones de la sección (grupo, columnas de precio, aclaración)</summary>
           <div class="grid">
-            <label>Grupo (BEBIDAS, PARA COMER…) <input data-catfield="group" value="${esc(c.group)}" maxlength="40"></label>
+            <label>Grupo <input data-catfield="group" list="groups" value="${esc(c.group)}" maxlength="40"></label>
             <label>Columna 1 (ej. Caliente) <input data-catfield="mainLabel" value="${esc(c.mainLabel)}" maxlength="20"></label>
             <label>Columna 2 (ej. Frío) — vacío = un solo precio <input data-catfield="altLabel" value="${esc(c.altLabel)}" maxlength="20"></label>
           </div>
@@ -95,26 +141,29 @@
             <textarea data-catfield="note" rows="3" maxlength="400">${esc(c.note)}</textarea></label>
           <p></p>
         </details>
-        ${items.map((i) => rowHtml(i, alt, c.altLabel)).join('')}
+        ${items.map((i, k) => rowHtml(i, alt, c.altLabel, k, items.length, cats)).join('')}
         <form class="row row--new${alt ? ' has-alt' : ''}" data-newitem="${c.id}">
           <input name="name" placeholder="Nuevo producto" maxlength="80" required>
           <input name="description" class="desc" placeholder="Descripción (opcional)" maxlength="200">
           <input name="price" type="number" min="0" step="1" placeholder="${alt ? esc(c.mainLabel || 'Precio') : 'Precio'}" required>
           ${alt ? `<input name="priceAlt" type="number" min="0" step="1" placeholder="${esc(c.altLabel)}">` : ''}
-          <span></span>
-          <button class="btn btn--small" type="submit">Agregar</button>
+          <button class="btn btn--small" type="submit">Agregar producto</button>
         </form>
       </div>`;
-    }).join('') || '<p class="hint">Todavía no hay secciones. Creá la primera arriba.</p>';
+    }).join('')).join('') || '<p class="hint">Todavía no hay secciones. Creá la primera arriba.</p>';
   }
-  function rowHtml(i, alt, altLabel) {
+  function rowHtml(i, alt, altLabel, k, total, cats) {
     return `<div class="row${alt ? ' has-alt' : ''}${i.available ? '' : ' is-off'}" data-item="${i.id}">
       <input data-field="name" value="${esc(i.name)}" maxlength="80" aria-label="Nombre">
       <input data-field="description" class="desc" value="${esc(i.description)}" maxlength="200" placeholder="Descripción" aria-label="Descripción">
       <input data-field="price" type="number" min="0" step="1" value="${i.price}" aria-label="Precio">
       ${alt ? `<input data-field="priceAlt" type="number" min="0" step="1" value="${i.priceAlt ?? ''}" placeholder="${esc(altLabel)}" aria-label="Precio ${esc(altLabel)}">` : ''}
       <label class="sw"><input type="checkbox" data-field="available" ${i.available ? 'checked' : ''}> Disponible</label>
-      <button class="del" data-act="delitem" title="Borrar producto" aria-label="Borrar producto">🗑</button>
+      <div class="row__tools">
+        ${arrows('moveitem', k, total, 'producto')}
+        <label>Sección <select data-field="categoryId">${cats.map((c) => `<option value="${c.id}" ${c.id === i.categoryId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
+        <button type="button" class="del" data-act="delitem" title="Borrar producto" aria-label="Borrar producto">🗑</button>
+      </div>
     </div>`;
   }
 
@@ -135,20 +184,55 @@
       const it = db.items.find((i) => i.id === row.dataset.item);
       if (it) Object.assign(it, saved);
       if (f === 'available') row.classList.toggle('is-off', !val);
+      if (f === 'categoryId') await reload();
       toast('Guardado ✓');
       return;
     }
     const cat = t.closest('[data-cat]');
     if (cat && t.dataset.catfield) {
       const f = t.dataset.catfield;
-      await api('/admin/categories/' + cat.dataset.cat, 'PUT', { [f]: t.value });
+      const body = f === 'visible' ? { hidden: !t.checked } : { [f]: t.value };
+      const saved = await api('/admin/categories/' + cat.dataset.cat, 'PUT', body);
+      Object.assign(db.categories.find((c) => c.id === cat.dataset.cat), saved);
+      if (f !== 'note') await reload();
       toast('Guardado ✓');
-      if (f !== 'name' && f !== 'note') { const open = cat.dataset.cat; await reload(); const d = document.querySelector(`[data-cat="${open}"] details`); if (d) d.open = true; }
     }
   }));
 
+  $('#groupsAdmin').addEventListener('change', guard(async (e) => {
+    const row = e.target.closest('[data-group]'); if (!row) return;
+    const to = e.target.value.trim();
+    if (!to) { renderMenu(); return toast('El grupo necesita un nombre', true); }
+    await api('/admin/groups', 'PUT', { from: row.dataset.group, to });
+    await reload(); toast('Grupo renombrado ✓');
+  }));
+  $('#groupsAdmin').addEventListener('click', guard(async (e) => {
+    const btn = e.target.closest('[data-act="movegroup"]'); if (!btn) return;
+    const groups = grouped();
+    const i = groups.findIndex((g) => g.raw === btn.closest('[data-group]').dataset.group);
+    if (!swap(groups, i, btn.dataset.dir)) return;
+    await api('/admin/order/categories', 'PUT', { ids: groups.flatMap((g) => g.cats.map((c) => c.id)) });
+    await reload(); toast('Orden guardado ✓');
+  }));
+
   $('#menuAdmin').addEventListener('click', guard(async (e) => {
-    const act = e.target.closest('[data-act]')?.dataset.act; if (!act) return;
+    const btn = e.target.closest('[data-act]'); const act = btn?.dataset.act; if (!act) return;
+    if (act === 'movecat') {
+      const id = btn.closest('[data-cat]').dataset.cat;
+      const groups = grouped();
+      const g = groups.find((x) => x.cats.some((c) => c.id === id));
+      if (!swap(g.cats, g.cats.findIndex((c) => c.id === id), btn.dataset.dir)) return;
+      await api('/admin/order/categories', 'PUT', { ids: groups.flatMap((x) => x.cats.map((c) => c.id)) });
+      await reload(); toast('Orden guardado ✓');
+    }
+    if (act === 'moveitem') {
+      const id = btn.closest('[data-item]').dataset.item;
+      const categoryId = btn.closest('[data-cat]').dataset.cat;
+      const ids = db.items.filter((i) => i.categoryId === categoryId).map((i) => i.id);
+      if (!swap(ids, ids.indexOf(id), btn.dataset.dir)) return;
+      await api('/admin/order/items', 'PUT', { categoryId, ids });
+      await reload(); toast('Orden guardado ✓');
+    }
     if (act === 'delitem') {
       const row = e.target.closest('[data-item]');
       const it = db.items.find((i) => i.id === row.dataset.item);
@@ -224,6 +308,91 @@
     }
   }));
 
+  // ---------- Comentarios y sugerencias ----------
+  let fb = { comments: [], suggestions: [] };
+  let sugFilter = 'all';
+  const LABEL = { published: 'Publicado', pending: 'Pendiente', hidden: 'Oculto', new: 'Nueva', read: 'Leída', done: 'Resuelta' };
+
+  async function loadFeedback() {
+    fb = await api('/admin/feedback');
+    renderFeedback();
+  }
+  function msgHtml(m, actions) {
+    const when = new Date(m.createdAt).toLocaleString('es-AR', { dateStyle: 'medium', timeStyle: 'short' });
+    return `<article class="card msg msg--${m.status}" data-msg="${m.id}">
+      <div class="msg__head"><strong>${esc(m.name || 'Sin nombre')}</strong><span class="tagstate">${LABEL[m.status]}</span><time>${esc(when)}</time></div>
+      <p class="msg__text">${esc(m.message)}</p>
+      ${m.contact ? `<p class="msg__contact">Contacto: ${esc(m.contact)}</p>` : ''}
+      <div class="msg__actions">${actions.map(([status, text]) => `<button type="button" class="btn btn--small btn--ghost" data-status="${status}">${text}</button>`).join('')}
+        <button type="button" class="link" data-delete>Borrar</button></div>
+    </article>`;
+  }
+  function badge(id, n) { $(id).textContent = n; $(id).hidden = !n; }
+  function renderFeedback() {
+    const order = (m) => (m.status === 'pending' ? 0 : 1);
+    $('#commentsAdmin').innerHTML = [...fb.comments].sort((a, b) => order(a) - order(b)).map((m) => msgHtml(m,
+      m.status === 'published' ? [['hidden', 'Ocultar']] : m.status === 'pending' ? [['published', 'Aprobar y publicar'], ['hidden', 'Rechazar']] : [['published', 'Volver a publicar']]
+    )).join('') || '<p class="hint">Todavía no llegaron comentarios.</p>';
+    const list = fb.suggestions.filter((m) => sugFilter === 'all' || m.status === sugFilter);
+    $('#suggestionsAdmin').innerHTML = list.map((m) => msgHtml(m,
+      m.status === 'new' ? [['read', 'Marcar como leída'], ['done', 'Resuelta']] : m.status === 'read' ? [['done', 'Resuelta'], ['new', 'Marcar como nueva']] : [['read', 'Reabrir']]
+    )).join('') || '<p class="hint">No hay sugerencias para mostrar.</p>';
+    badge('#badgeComments', fb.comments.filter((m) => m.status === 'pending').length);
+    badge('#badgeSuggestions', fb.suggestions.filter((m) => m.status === 'new').length);
+  }
+  ['#commentsAdmin', '#suggestionsAdmin'].forEach((sel) => $(sel).addEventListener('click', guard(async (e) => {
+    const card = e.target.closest('[data-msg]'); const btn = e.target.closest('button'); if (!card || !btn) return;
+    const url = '/admin/feedback/' + card.dataset.msg;
+    if (btn.dataset.status) await api(url, 'PUT', { status: btn.dataset.status });
+    else if (btn.hasAttribute('data-delete')) {
+      if (!confirm('¿Borrar este mensaje para siempre?')) return;
+      await api(url, 'DELETE');
+    } else return;
+    await loadFeedback(); toast('Listo ✓');
+  })));
+  document.querySelectorAll('[data-refresh]').forEach((b) => { b.onclick = guard(async () => { await loadFeedback(); toast('Actualizado ✓'); }); });
+  $('#sugFilters').onclick = (e) => {
+    const b = e.target.closest('[data-filter]'); if (!b) return;
+    sugFilter = b.dataset.filter;
+    document.querySelectorAll('#sugFilters button').forEach((x) => x.classList.toggle('is-active', x === b));
+    renderFeedback();
+  };
+
+  // ---------- Textos y secciones de la página ----------
+  let tx = { schema: [], values: {} };
+  async function loadTexts() {
+    tx = await api('/admin/texts');
+    renderTexts();
+    renderConfig();
+  }
+  function renderConfig() {
+    const c = db.config || { blocks: {} };
+    $('#moderation').checked = !!c.moderation;
+    document.querySelectorAll('[data-blockkey]').forEach((x) => { x.checked = c.blocks[x.dataset.blockkey] !== false; });
+  }
+  function renderTexts() {
+    const open = [...document.querySelectorAll('#textsAdmin details')].map((d) => d.open);
+    $('#textsAdmin').innerHTML = tx.schema.map((g, n) => `<details class="card" ${open[n] ? 'open' : ''}>
+      <summary>${esc(g.title)}</summary>
+      <div class="grid">${g.fields.map((f) => {
+        const v = esc(tx.values[f.key]);
+        const attrs = `name="${f.key}" maxlength="${f.max}" placeholder="${esc(f.def)}"`;
+        return `<label>${esc(f.label)}${f.req ? '' : ' (opcional)'}${f.multi ? `<textarea ${attrs} rows="${f.key === 'ticker' ? 5 : 2}">${v}</textarea>` : `<input ${attrs} value="${v}">`}</label>`;
+      }).join('')}</div>
+    </details>`).join('');
+  }
+  $('#textsForm').addEventListener('submit', guard(async (e) => {
+    e.preventDefault();
+    const r = await api('/admin/texts', 'PUT', { values: Object.fromEntries(new FormData(e.target)) });
+    tx.values = r.values; renderTexts(); toast('Textos guardados ✓');
+  }));
+  async function saveConfig(body) {
+    try { db.config = await api('/admin/config', 'PUT', body); toast('Guardado ✓'); }
+    finally { renderConfig(); }
+  }
+  $('#moderation').onchange = guard((e) => saveConfig({ moderation: e.target.checked }));
+  $('#blocksAdmin').addEventListener('change', guard((e) => saveConfig({ blocks: { [e.target.dataset.blockkey]: e.target.checked } })));
+
   // ---------- Ajustes ----------
   function renderSettings() {
     const f = $('#settingsForm');
@@ -286,9 +455,9 @@
     ctx.textAlign = 'center';
     ctx.fillStyle = CREMA; ctx.font = '600 34px Archivo, sans-serif';
     if ('letterSpacing' in ctx) ctx.letterSpacing = '12px';
-    ctx.fillText('ESTO NO ES UNA CARTA', W / 2 + 6, 470);
+    ctx.fillText(String(tx.values.storyEyebrow ?? '').toUpperCase(), W / 2 + 6, 470, W - 140);
     ctx.fillStyle = TERRACOTA; ctx.font = '500 38px "DM Mono", monospace';
-    ctx.fillText('SECRETOS FUERA DE CARTA', W / 2 + 6, 640);
+    ctx.fillText(String(tx.values.storyKicker ?? '').toUpperCase(), W / 2 + 6, 640, W - 140);
     if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
 
     // título

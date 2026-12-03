@@ -34,6 +34,9 @@
       <nav class="tabs" id="tabs">
         <button data-tab="menu" class="is-active">Carta</button>
         <button data-tab="events">Eventos</button>
+        <button data-tab="comments">Comentarios <span class="badge" id="badgeComments" hidden></span></button>
+        <button data-tab="suggestions">Sugerencias <span class="badge" id="badgeSuggestions" hidden></span></button>
+        <button data-tab="texts">Textos</button>
         <button data-tab="settings">Ajustes</button>
       </nav>
       <div class="top__right">
@@ -52,16 +55,18 @@
     <main class="wrap">
       <!-- CARTA -->
       <section id="tab-menu">
-        <div class="bar">
-          <h2>Carta y precios</h2>
-          <form class="inline" id="catForm">
-            <input id="catName" placeholder="Nueva sección (ej. Brunch)" maxlength="60" required>
-            <input id="catGroup" list="groups" placeholder="Grupo (ej. Para comer)" maxlength="40">
-            <datalist id="groups"></datalist>
-            <button class="btn btn--small" type="submit">Agregar sección</button>
-          </form>
-        </div>
-        <p class="hint">Los cambios se guardan solos al salir de cada campo y el sitio se actualiza al instante. Los precios van sin puntos (2700). Para bebidas con dos precios (caliente / frío) completá "Precio 2".</p>
+        <div class="bar"><h2>Carta y precios</h2></div>
+        <form class="card" id="catForm">
+          <h3>Nueva sección</h3>
+          <div class="grid">
+            <label>Nombre de la sección <input id="catName" placeholder="Dulces y salados" maxlength="60" required></label>
+            <label>Grupo (título grande: elegí uno o escribí uno nuevo) <input id="catGroup" list="groups" placeholder="Para comer" maxlength="40"></label>
+          </div>
+          <datalist id="groups"></datalist>
+          <button class="btn btn--small" type="submit">Agregar sección</button>
+        </form>
+        <p class="hint">Los cambios se guardan solos al salir de cada campo. Con ▲ ▼ cambiás el orden. Una sección aparece en el sitio cuando tiene al menos un producto y está marcada como visible. Los precios van sin puntos (2700).</p>
+        <div class="card" id="groupsAdmin"></div>
         <div id="menuAdmin"></div>
       </section>
 
@@ -80,6 +85,49 @@
           <button class="btn" type="submit">Crear evento</button>
         </form>
         <div id="eventsAdmin"></div>
+      </section>
+
+      <!-- COMENTARIOS -->
+      <section id="tab-comments" hidden>
+        <div class="bar"><h2>Comentarios</h2><button class="btn btn--small btn--ghost" data-refresh type="button">Actualizar</button></div>
+        <div class="card">
+          <label class="sw"><input type="checkbox" id="moderation"> Revisar los comentarios antes de que se publiquen</label>
+          <p class="hint">Apagado: cada comentario aparece al instante en la página. Encendido: queda "pendiente" hasta que lo apruebes acá.</p>
+        </div>
+        <div id="commentsAdmin"></div>
+      </section>
+
+      <!-- SUGERENCIAS -->
+      <section id="tab-suggestions" hidden>
+        <div class="bar"><h2>Sugerencias</h2><button class="btn btn--small btn--ghost" data-refresh type="button">Actualizar</button></div>
+        <p class="hint">Son privadas: no se muestran en el sitio.</p>
+        <div class="filters" id="sugFilters">
+          <button type="button" data-filter="all" class="is-active">Todas</button>
+          <button type="button" data-filter="new">Nuevas</button>
+          <button type="button" data-filter="read">Leídas</button>
+          <button type="button" data-filter="done">Resueltas</button>
+        </div>
+        <div id="suggestionsAdmin"></div>
+      </section>
+
+      <!-- TEXTOS -->
+      <section id="tab-texts" hidden>
+        <div class="bar"><h2>Textos y secciones de la página</h2></div>
+        <div class="card" id="blocksAdmin">
+          <h3>Secciones de la página principal</h3>
+          <p class="hint">Destildá una para sacarla del sitio (y del menú de arriba). No se borra nada.</p>
+          <div class="checks">
+            <label class="sw"><input type="checkbox" data-blockkey="carta"> Carta</label>
+            <label class="sw"><input type="checkbox" data-blockkey="events"> Eventos</label>
+            <label class="sw"><input type="checkbox" data-blockkey="feedback"> Comentarios y sugerencias</label>
+            <label class="sw"><input type="checkbox" data-blockkey="visit"> Visitanos</label>
+          </div>
+        </div>
+        <form id="textsForm">
+          <p class="hint">Cambiá lo que quieras y tocá "Guardar textos". En los campos opcionales, vacío = no se muestra. En los obligatorios, vacío = vuelve al original. El nombre, la frase de portada, la dirección y los horarios están en Ajustes.</p>
+          <div id="textsAdmin"></div>
+          <div class="savebar"><button class="btn" type="submit">Guardar textos</button></div>
+        </form>
       </section>
 
       <!-- AJUSTES -->

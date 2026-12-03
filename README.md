@@ -31,7 +31,10 @@ Sin Supabase guarda en `data/db.json`.
 
 ## Panel (`/admin`)
 
-- **Carta**: editar precios (caliente/frío), descripciones, disponibilidad; agregar y borrar productos y secciones.
+- **Carta**: editar precios (caliente/frío), descripciones, disponibilidad; agregar, borrar, ocultar, renombrar y ordenar productos, secciones y grupos; mover productos entre secciones.
+- **Comentarios**: ocultar, volver a publicar o borrar; opción para revisarlos antes de que salgan.
+- **Sugerencias**: privadas; marcar como leídas o resueltas.
+- **Textos**: editar los textos del sitio y mostrar u ocultar secciones de la página.
 - **Eventos**: crear eventos (aparecen en el calendario del sitio) y generar la historia 1080×1920 con la marca.
 - **Ajustes**: teléfono, WhatsApp, dirección, horarios, Maps.
 
